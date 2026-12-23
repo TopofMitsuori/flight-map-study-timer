@@ -152,6 +152,20 @@
               <span class="stat-v" id="arrival-total-count">1回</span>
             </div>
           </div>
+          <div class="arrival-stats arrival-mileage">
+            <div class="arrival-stat">
+              <span class="stat-k">獲得マイル</span>
+              <span class="stat-v amber" id="arrival-miles">+0</span>
+            </div>
+            <div class="arrival-stat">
+              <span class="stat-k">獲得 FOP</span>
+              <span class="stat-v amber" id="arrival-fop">+0</span>
+            </div>
+            <div class="arrival-stat">
+              <span class="stat-k">獲得 LSP</span>
+              <span class="stat-v amber" id="arrival-lsp">+0</span>
+            </div>
+          </div>
           <div class="arrival-actions">
             <button class="modal-btn secondary" id="btn-arrival-home">路線を選ぶ</button>
             <button class="modal-btn primary" id="btn-arrival-return">折り返し便で飛ぶ</button>
@@ -286,6 +300,29 @@
               <span class="log-v" id="log-total-km">0</span>
               <span class="log-k">飛行 km</span>
             </div>
+          </div>
+          <div class="log-status-panel">
+            <div class="log-status-head">
+              <span class="log-status-kicker">MILEAGE &amp; STATUS</span>
+              <span class="log-status-tier" id="log-status-tier">MEMBER</span>
+            </div>
+            <div class="log-summary log-mileage-summary">
+              <div class="log-metric">
+                <span class="log-v" id="log-total-miles">0</span>
+                <span class="log-k">マイル</span>
+              </div>
+              <div class="log-metric-sep"></div>
+              <div class="log-metric">
+                <span class="log-v" id="log-total-fop">0</span>
+                <span class="log-k">FOP</span>
+              </div>
+              <div class="log-metric-sep"></div>
+              <div class="log-metric">
+                <span class="log-v" id="log-total-lsp">0</span>
+                <span class="log-k">LSP</span>
+              </div>
+            </div>
+            <div class="log-status-note" id="log-status-note">国内線: マイル×2 FOP / +5 LSP ・ 国際線: 路線倍率 FOP / 1,000マイルごと +5 LSP</div>
           </div>
           <ul class="log-list" id="log-list"></ul>
           <div class="log-footer">
