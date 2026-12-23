@@ -84,6 +84,9 @@
     arrivalDuration: document.getElementById("arrival-duration"),
     arrivalDistance: document.getElementById("arrival-distance"),
     arrivalTotalCount: document.getElementById("arrival-total-count"),
+    arrivalMiles: document.getElementById("arrival-miles"),
+    arrivalFop: document.getElementById("arrival-fop"),
+    arrivalLsp: document.getElementById("arrival-lsp"),
     btnArrivalHome: document.getElementById("btn-arrival-home"),
     btnArrivalReturn: document.getElementById("btn-arrival-return"),
 
@@ -107,6 +110,11 @@
     logTotalFlights: document.getElementById("log-total-flights"),
     logTotalMins: document.getElementById("log-total-mins"),
     logTotalKm: document.getElementById("log-total-km"),
+    logTotalMiles: document.getElementById("log-total-miles"),
+    logTotalFop: document.getElementById("log-total-fop"),
+    logTotalLsp: document.getElementById("log-total-lsp"),
+    logStatusTier: document.getElementById("log-status-tier"),
+    logStatusNote: document.getElementById("log-status-note"),
     logList: document.getElementById("log-list"),
     btnClearLog: document.getElementById("btn-clear-log")
   };
@@ -790,6 +798,38 @@
     focusMapForScreen(state.activeScreen.startsWith("map-") ? state.activeScreen : "map-regional", pos);
   }
 
+  // ==================== Miles / FOP / LSP Calculation (JAL-style) ====================
+  const ASIA_INTL_CODES = new Set(["ICN", "PUS", "TSA", "PVG", "BKK", "SIN"]);
+
+  function computeRewards(fromCode, toCode, km) {
+    const from = AIRPORTS[fromCode];
+    const to = AIRPORTS[toCode];
+    const isDomestic = from && to ? from.country === "JP" && to.country === "JP" : true;
+    const miles = Math.max(1, Math.round(km * 0.621371));
+
+    let fopMultiplier = 1.0;
+    if (isDomestic) {
+      fopMultiplier = 2.0;
+    } else if (ASIA_INTL_CODES.has(fromCode) || ASIA_INTL_CODES.has(toCode)) {
+      fopMultiplier = 1.5;
+    }
+    const fop = Math.round(miles * fopMultiplier);
+    const lsp = isDomestic ? 5 : Math.max(5, Math.round((miles / 1000) * 5));
+
+    return { miles, fop, lsp, isDomestic };
+  }
+
+  function getStatusTier(totalFop, totalLsp) {
+    if (totalFop >= 100000) return "DIAMOND";
+    if (totalFop >= 80000) return "JGC PREMIER";
+    if (totalFop >= 50000) return "SAPPHIRE";
+    if (totalFop >= 30000) return "CRYSTAL";
+    if (totalLsp >= 1500) return "JGC THREE STAR";
+    if (totalLsp >= 500) return "TWO STAR";
+    if (totalLsp >= 250) return "ONE STAR";
+    return "MEMBER";
+  }
+
   function completeFlight() {
     if (state.timerHandle) {
       clearInterval(state.timerHandle);
@@ -803,6 +843,7 @@
     const to = AIRPORTS[state.toCode];
     const mins = Math.round(state.totalDurationSec / 60);
     const km = Math.round(state.totalDistanceKm);
+    const rewards = computeRewards(from.code, to.code, km);
 
     const log = loadLog();
     log.unshift({
@@ -812,7 +853,10 @@
       fromName: from.name,
       toName: to.name,
       mins,
-      km
+      km,
+      miles: rewards.miles,
+      fop: rewards.fop,
+      lsp: rewards.lsp
     });
     saveLog(log);
 
@@ -821,6 +865,9 @@
     el.arrivalDuration.textContent = `${mins}分`;
     el.arrivalDistance.textContent = `${km.toLocaleString("ja-JP")} km`;
     el.arrivalTotalCount.textContent = `${log.length}回`;
+    if (el.arrivalMiles) el.arrivalMiles.textContent = `+${rewards.miles.toLocaleString("ja-JP")}`;
+    if (el.arrivalFop) el.arrivalFop.textContent = `+${rewards.fop.toLocaleString("ja-JP")}`;
+    if (el.arrivalLsp) el.arrivalLsp.textContent = `+${rewards.lsp}`;
     el.arrivalOverlay.hidden = false;
 
     renderAll();
@@ -1078,14 +1125,52 @@
 
   function renderLog() {
     const log = loadLog();
-    const totalMins = log.reduce((sum, item) => sum + (item.mins || 0), 0);
-    const totalKm = log.reduce((sum, item) => sum + (item.km || 0), 0);
+    let totalMins = 0;
+    let totalKm = 0;
+    let totalMiles = 0;
+    let totalFop = 0;
+    let totalLsp = 0;
+
+    const enriched = log.map((item) => {
+      const hasStored = typeof item.miles === "number" && typeof item.fop === "number" && typeof item.lsp === "number";
+      const r = hasStored
+        ? { miles: item.miles, fop: item.fop, lsp: item.lsp }
+        : computeRewards(item.from, item.to, item.km || 0);
+      totalMins += item.mins || 0;
+      totalKm += item.km || 0;
+      totalMiles += r.miles;
+      totalFop += r.fop;
+      totalLsp += r.lsp;
+      return { ...item, ...r };
+    });
 
     el.logTotalFlights.textContent = `${log.length}`;
     el.logTotalMins.textContent = `${totalMins.toLocaleString("ja-JP")}`;
     el.logTotalKm.textContent = `${totalKm.toLocaleString("ja-JP")}`;
+    if (el.logTotalMiles) el.logTotalMiles.textContent = totalMiles.toLocaleString("ja-JP");
+    if (el.logTotalFop) el.logTotalFop.textContent = totalFop.toLocaleString("ja-JP");
+    if (el.logTotalLsp) el.logTotalLsp.textContent = totalLsp.toLocaleString("ja-JP");
+    if (el.logStatusTier) el.logStatusTier.textContent = getStatusTier(totalFop, totalLsp);
 
-    if (log.length === 0) {
+    if (el.logStatusNote) {
+      if (totalFop < 30000) {
+        const remain = 30000 - totalFop;
+        el.logStatusNote.textContent = `CRYSTAL まであと ${remain.toLocaleString("ja-JP")} FOP`;
+      } else if (totalFop < 50000) {
+        const remain = 50000 - totalFop;
+        el.logStatusNote.textContent = `SAPPHIRE まであと ${remain.toLocaleString("ja-JP")} FOP`;
+      } else if (totalFop < 80000) {
+        const remain = 80000 - totalFop;
+        el.logStatusNote.textContent = `JGC PREMIER まであと ${remain.toLocaleString("ja-JP")} FOP`;
+      } else if (totalFop < 100000) {
+        const remain = 100000 - totalFop;
+        el.logStatusNote.textContent = `DIAMOND まであと ${remain.toLocaleString("ja-JP")} FOP`;
+      } else {
+        el.logStatusNote.textContent = "最高ステータス DIAMOND 到達！";
+      }
+    }
+
+    if (enriched.length === 0) {
       const empty = document.createElement("li");
       empty.className = "log-item";
       empty.style.justifyContent = "center";
@@ -1096,7 +1181,7 @@
     }
 
     const frag = document.createDocumentFragment();
-    for (const item of log) {
+    for (const item of enriched) {
       const li = document.createElement("li");
       li.className = "log-item";
 
@@ -1107,7 +1192,10 @@
       names.style.color = "#cbd5e1";
       names.style.marginLeft = "8px";
       names.textContent = `${item.fromName} → ${item.toName}`;
-      left.append(codes, names);
+      const earned = document.createElement("div");
+      earned.className = "log-item-mileage";
+      earned.textContent = `+${item.miles.toLocaleString("ja-JP")} mi / +${item.fop.toLocaleString("ja-JP")} FOP / +${item.lsp} LSP`;
+      left.append(codes, names, earned);
 
       const right = document.createElement("div");
       right.style.textAlign = "right";
