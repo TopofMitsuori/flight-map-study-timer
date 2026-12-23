@@ -1363,6 +1363,9 @@
     el.btnAutoCycle.classList.toggle("active", state.autoCycle);
     setScreen("map-wide", true);
     restartAutoCycleTimer();
+
+    // Open the split-flap departure board immediately on arrival
+    openModal();
   }
 
   init();
