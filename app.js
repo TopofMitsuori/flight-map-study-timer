@@ -631,12 +631,14 @@
     destMarker.setLatLng(state.routePoints[state.routePoints.length - 1]);
 
     renderAll();
-    const pos = getPositionAtProgress(0);
-    focusMapForScreen(state.activeScreen.startsWith("map-") ? state.activeScreen : "map-regional", pos);
-    renderPresetCards();
     if (autoDepart) {
+      setScreen("map-wide", false);
       scheduleAutoDepart(20);
+    } else {
+      const pos = getPositionAtProgress(0);
+      focusMapForScreen(state.activeScreen.startsWith("map-") ? state.activeScreen : "map-regional", pos);
     }
+    renderPresetCards();
   }
 
   // ==================== Rendering ====================
