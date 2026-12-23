@@ -1223,6 +1223,61 @@ body {
   color: #8c9099;
 }
 
+.log-status-panel {
+  margin-bottom: 14px;
+  background: #0d0e10;
+  border: 1px solid #2b2920;
+  border-radius: 8px;
+  padding: 12px 14px 10px;
+}
+
+.log-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.log-status-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #8c9099;
+}
+
+.log-status-tier {
+  font-family: "Courier New", "BIZ UDGothic", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f5c542;
+  background: #1d1b12;
+  border: 1px solid rgba(245, 197, 66, 0.45);
+  border-radius: 3px;
+  padding: 2px 8px;
+}
+
+.log-mileage-summary {
+  margin-top: 0;
+  margin-bottom: 8px;
+  padding: 10px 6px;
+  border: none;
+  background: #141518;
+}
+
+.log-status-note {
+  font-size: 10.5px;
+  color: #777b84;
+  text-align: center;
+}
+
+.log-item-mileage {
+  font-size: 11px;
+  color: #f5c542;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
 .log-list {
   list-style: none;
   background: #0d0e10;
@@ -1356,7 +1411,15 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 22px;
+  margin-bottom: 10px;
+}
+
+.arrival-mileage {
+  margin-bottom: 20px;
+}
+
+.arrival-stat .stat-v.amber {
+  color: #f5c542;
 }
 
 .arrival-stat {
