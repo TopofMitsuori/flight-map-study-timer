@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flight Map Study Timer — 機内マップ風 勉強タイマー</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&family=Noto+Sans+JP:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="monitor-shell" class="monitor-shell">
+    <!-- Hardware-style top bezel bar (matches classic seatback monitor bottom bar) -->
+    <header class="top-bezel">
+      <div class="bezel-left">
+        <span class="bezel-flight" id="bezel-flight">FUK → NGO</span>
+        <span class="bezel-sep" aria-hidden="true"></span>
+        <span class="bezel-phase" id="bezel-phase">搭乗準備中</span>
+      </div>
+      <div class="bezel-center" id="screen-tabs" role="tablist" aria-label="表示画面切替">
+        <button class="screen-tab" data-screen="map-wide" role="tab">広域</button>
+        <button class="screen-tab active" data-screen="map-regional" role="tab">周辺</button>
+        <button class="screen-tab" data-screen="map-close" role="tab">詳細</button>
+        <button class="screen-tab" data-screen="info-telemetry" role="tab">飛行データ</button>
+        <button class="screen-tab" data-screen="info-eta" role="tab">距離・時刻</button>
+      </div>
+      <div class="bezel-right">
+        <button class="bezel-btn" id="btn-autocycle" title="自動切替 (A)">
+          <span class="btn-label">自動</span>
+        </button>
+        <button class="bezel-btn" id="btn-sound" title="機内チャイム ON/OFF" aria-label="機内チャイム ON/OFF">
+          <svg id="sound-svg-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="sound-svg-off" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button class="bezel-btn depart-btn" id="btn-play-pause" title="開始 / 一時停止 (Space)">
+          <span id="play-icon">▶</span>
+          <span id="play-label">出発</span>
+        </button>
+        <button class="bezel-btn" id="btn-reset" title="リセット" aria-label="リセット">↺</button>
+        <button class="bezel-btn" id="btn-fullscreen" title="全画面 (F)" aria-label="全画面">⛶</button>
+      </div>
+    </header>
+
+    <!-- Main Display Viewport -->
+    <main class="display-viewport" id="display-viewport">
+      <!-- Map Screen (Leaflet Satellite Relief) -->
+      <section class="screen-layer active" id="layer-map" aria-label="フライトマップ">
+        <div id="map"></div>
+        <!-- Subtle top/bottom vignette to match LCD monitor feel -->
+        <div class="map-vignette" aria-hidden="true"></div>
+        <!-- Corner progress badge (minimal & unobtrusive) -->
+        <div class="corner-hud" id="corner-hud">
+          <div class="corner-route">
+            <span id="hud-from">福岡</span>
+            <span class="corner-arrow">✈</span>
+            <span id="hud-to">名古屋</span>
+          </div>
+          <div class="corner-timer" id="hud-timer">25:00</div>
+          <div class="corner-bar">
+            <div class="corner-bar-fill" id="hud-bar-fill"></div>
+          </div>
+        </div>
+        <!-- Fallback notice if map tiles fail -->
+        <div class="offline-banner" id="offline-banner" hidden>
+          オフライン地図モードで表示中
+        </div>
+      </section>
+
+      <!-- Info Screen 1: Flight Telemetry (matches IMG_6385 / IMG_6386 / IMG_6392) -->
+      <section class="screen-layer info-sky-screen" id="layer-telemetry" aria-label="飛行データ">
+        <div class="sky-backdrop" aria-hidden="true">
+          <div class="sky-glow"></div>
+          <div class="sky-horizon"></div>
+          <div class="sky-clouds sky-clouds-1"></div>
+          <div class="sky-clouds sky-clouds-2"></div>
+        </div>
+        <div class="info-panel">
+          <div class="info-row">
+            <span class="info-label">飛行高度</span>
+            <span class="info-value" id="val-altitude">0 m</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">対地速度</span>
+            <span class="info-value" id="val-speed">0 km/時</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">外気温度</span>
+            <span class="info-value" id="val-temp">18.0 °C</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Info Screen 2: Distance & Time (matches IMG_6393) -->
+      <section class="screen-layer info-sky-screen" id="layer-eta" aria-label="距離と時刻">
+        <div class="sky-backdrop" aria-hidden="true">
+          <div class="sky-glow"></div>
+          <div class="sky-horizon"></div>
+          <div class="sky-clouds sky-clouds-1"></div>
+          <div class="sky-clouds sky-clouds-2"></div>
+        </div>
+        <div class="info-panel">
+          <div class="info-row">
+            <span class="info-label">目的地までの距離</span>
+            <span class="info-value" id="val-distance">621 km</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">目的地の現地時刻</span>
+            <span class="info-value" id="val-dest-local">10:43 pm</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">到着予定時刻</span>
+            <span class="info-value" id="val-eta-clock">11:08 pm</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Arrival Overlay -->
+      <div class="arrival-overlay" id="arrival-overlay" hidden>
+        <div class="arrival-card">
+          <div class="arrival-badge">LANDED • 到着</div>
+          <h2 id="arrival-title">名古屋に到着しました</h2>
+          <p class="arrival-subtitle" id="arrival-subtitle">本日のフライト（集中タイマー）お疲れさまでした。</p>
+          <div class="arrival-stats">
+            <div class="arrival-stat">
+              <span class="stat-k">集中時間</span>
+              <span class="stat-v" id="arrival-duration">25分</span>
+            </div>
+            <div class="arrival-stat">
+              <span class="stat-k">飛行距離</span>
+              <span class="stat-v" id="arrival-distance">621 km</span>
+            </div>
+            <div class="arrival-stat">
+              <span class="stat-k">累計フライト</span>
+              <span class="stat-v" id="arrival-total-count">1回</span>
+            </div>
+          </div>
+          <div class="arrival-actions">
+            <button class="modal-btn secondary" id="btn-arrival-home">路線を選ぶ</button>
+            <button class="modal-btn primary" id="btn-arrival-return">折り返し便で飛ぶ</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Classic Seatback Bottom Status Bar (matches IMG_6383–6393) -->
+    <footer class="bottom-bar" id="bottom-bar">
+      <button class="home-pill" id="btn-home" title="ホーム / 路線・タイマー設定 (H)">
+        <span class="home-icon-circle" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+            <path d="M12 3.2L3 10.6h2.6v9.2h4.8v-5.6h3.2v5.6h4.8v-9.2H21L12 3.2z"/>
+          </svg>
+        </span>
+        <span>ホーム</span>
+      </button>
+
+      <div class="bar-divider"></div>
+
+      <div class="ticker-slot" id="ticker-left">
+        <span class="ticker-label" id="ticker-left-label">出発地の現地時刻:</span>
+        <span class="ticker-value" id="ticker-left-value">10:43 pm</span>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <div class="ticker-slot" id="ticker-right">
+        <span class="ticker-label" id="ticker-right-label">目的地までの所要時間:</span>
+        <span class="ticker-value" id="ticker-right-value">0:25</span>
+      </div>
+    </footer>
+
+    <!-- Home / Airport Split-Flap Departure Board -->
+    <div class="modal-backdrop" id="home-modal" hidden>
+      <div class="home-modal-panel flap-board-shell" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="board-header">
+          <div class="board-title-group">
+            <span class="board-kicker">DEPARTURES</span>
+            <h1 id="modal-title">出発案内</h1>
+          </div>
+          <div class="board-header-right">
+            <span class="board-live-clock" id="board-live-clock">22:55</span>
+            <button class="modal-close" id="btn-close-modal" aria-label="閉じる">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="segmented-tabs board-tabs" role="tablist">
+          <button class="modal-tab active" data-mtab="presets" role="tab">出発便</button>
+          <button class="modal-tab" data-mtab="custom" role="tab">自由設定</button>
+          <button class="modal-tab" data-mtab="log" role="tab">記録</button>
+        </div>
+
+        <!-- Tab 1: Split-Flap Departure Board -->
+        <div class="modal-body active" id="mtab-presets">
+          <div class="duration-strip">
+            <span class="strip-label">所要時間</span>
+            <div class="duration-chips" id="duration-chips">
+              <button class="chip active" data-mins="route">実飛行時間</button>
+              <button class="chip" data-mins="15">15分</button>
+              <button class="chip" data-mins="25">25分</button>
+              <button class="chip" data-mins="45">45分</button>
+              <button class="chip" data-mins="60">60分</button>
+              <button class="chip" data-mins="90">90分</button>
+              <button class="chip" data-mins="120">120分</button>
+            </div>
+            <label class="custom-mins-wrap" for="input-custom-mins">
+              <input type="number" id="input-custom-mins" min="1" max="900" placeholder="任意" />
+              <span>分</span>
+            </label>
+          </div>
+
+          <div class="board-col-head" aria-hidden="true">
+            <span>路線 / ROUTE</span>
+            <span>目的地 / DESTINATION</span>
+            <span class="col-right">距離</span>
+            <span class="col-right">時間</span>
+          </div>
+
+          <div class="route-list-wrap" id="route-grid"></div>
+        </div>
+
+        <!-- Tab 2: Custom Departure / Arrival -->
+        <div class="modal-body" id="mtab-custom">
+          <div class="custom-form">
+            <div class="form-group">
+              <div class="form-row-inline">
+                <label for="select-from">出発地</label>
+                <select id="select-from"></select>
+              </div>
+              <div class="form-divider">
+                <button class="swap-btn" id="btn-swap-airports" type="button" title="出発と到着を入れ替える">⇅ 入れ替え</button>
+              </div>
+              <div class="form-row-inline">
+                <label for="select-to">目的地</label>
+                <select id="select-to"></select>
+              </div>
+              <div class="form-divider-plain"></div>
+              <div class="form-row-inline">
+                <label for="input-route-mins">タイマー</label>
+                <div class="mins-inline-field">
+                  <input type="number" id="input-route-mins" min="1" max="900" value="45" />
+                  <span>分</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="custom-preview" id="custom-preview">大圏距離: 約 -- km</div>
+            <button class="modal-btn primary full-width" id="btn-apply-custom" type="button">この路線を設定</button>
+          </div>
+        </div>
+
+        <!-- Tab 3: Flight Log -->
+        <div class="modal-body" id="mtab-log">
+          <div class="log-summary">
+            <div class="log-metric">
+              <span class="log-v" id="log-total-flights">0</span>
+              <span class="log-k">完了フライト</span>
+            </div>
+            <div class="log-metric-sep"></div>
+            <div class="log-metric">
+              <span class="log-v" id="log-total-mins">0</span>
+              <span class="log-k">累計分</span>
+            </div>
+            <div class="log-metric-sep"></div>
+            <div class="log-metric">
+              <span class="log-v" id="log-total-km">0</span>
+              <span class="log-k">飛行 km</span>
+            </div>
+          </div>
+          <ul class="log-list" id="log-list"></ul>
+          <div class="log-footer">
+            <button class="text-danger-btn" id="btn-clear-log" type="button">記録を消去</button>
+          </div>
+        </div>
+
+        <div class="modal-hint">
+          <span>Space 開始・一時停止 · 1–5 画面切替 · A 自動切替 · F 全画面 · Esc 閉じる</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
