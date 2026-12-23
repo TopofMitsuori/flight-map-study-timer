@@ -34,7 +34,7 @@ const PRESET_ROUTES = [
     durationMins: 75,
     cruiseAltM: 10360,
     cruiseSpeedKmh: 840,
-    tag: "参考写真と同じ航路",
+    tag: "九州〜中部・定番国内線",
     intl: false,
     waypoints: [
       [33.5859, 130.4507],
